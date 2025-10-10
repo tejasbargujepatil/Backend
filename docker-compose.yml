@@ -1,0 +1,48 @@
+version: "3.8"
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: redteam
+      POSTGRES_PASSWORD: redteampass
+      POSTGRES_DB: redteam
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  web:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./:/code
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://redteam:redteampass@db:5432/redteam
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=changeme_should_be_long_random
+    depends_on:
+      - db
+      - redis
+
+  worker:
+    build: .
+    command: celery -A app.tasks.worker.celery_app worker --loglevel=info
+    volumes:
+      - ./:/code
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://redteam:redteampass@db:5432/redteam
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=changeme_should_be_long_random
+    depends_on:
+      - db
+      - redis
+
+volumes:
+  db-data:
